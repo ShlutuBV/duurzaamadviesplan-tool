@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useEffect, useState } from "react";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { copyFor, localeOf } from "@/lib/copy";
 import { componentDetail, fuelUnitLabel, trafficLabel } from "@/lib/display";
@@ -19,6 +20,11 @@ export function ReportView({ report }: { report: StoredReport }) {
   const calc = report.calculation;
   const narrative = report.narrative;
   const scenario = calc.scenarios.find((s) => s.id === calc.recommendedScenarioId) ?? calc.scenarios[1];
+  const [reportUrl, setReportUrl] = useState(`/rapport/${report.id}`);
+
+  useEffect(() => {
+    setReportUrl(`${window.location.origin}/rapport/${report.id}`);
+  }, [report.id]);
   const chartData = calc.scenarios.map((s) => ({
     name: s.name,
     investering: s.investment.mid,
@@ -63,6 +69,9 @@ export function ReportView({ report }: { report: StoredReport }) {
             <Stat label={fr ? "Économie / an" : "Besparing / jaar"} value={euro(scenario.annualSavingEur, locale)} />
           </div>
           <p className="mt-5 leading-7">{narrative.executiveSummary}</p>
+          <p className="mt-3 break-all text-sm text-[var(--muted)]">
+            {fr ? "Lien du rapport" : "Rapportlink"}: {reportUrl}
+          </p>
           <dl className="mt-4 grid gap-2 text-sm sm:grid-cols-2">
             <div>{fr ? "Scénario conseillé" : "Aanbevolen scenario"}: <strong>{scenario.name}</strong></div>
             <div>{fr ? "Aides estimées" : "Geschatte premies"}: <strong>{euro(scenario.subsidy, locale)}</strong></div>
