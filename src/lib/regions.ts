@@ -55,5 +55,7 @@ export function isRegionId(value: string): value is RegionId {
 export const VERIFIED_ON = "december 2026";
 
 export function verifiedOn(region: RegionId): string {
-  return region === "wallonie" ? "décembre 2026" : VERIFIED_ON;
+  if (region === "wallonie") return "28 décembre 2026";
+  if (region === "vlaanderen") return "28 december 2026";
+  return VERIFIED_ON;
 }

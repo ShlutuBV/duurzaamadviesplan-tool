@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState } from "react";
 import { copyFor, optionLabels } from "@/lib/copy";
 import { emptyQuestionnaire, PERIOD_DEFAULTS } from "@/lib/defaults";
 import { presetQuestionnaire, type PresetId } from "@/lib/presets";
+import { sanitizeQuestionnaire } from "@/lib/validate";
 import { REGIONS } from "@/lib/regions";
 import type { FollowUpAnswer, FollowUpQuestion, Questionnaire, Rating, RegionId } from "@/lib/types";
 
@@ -30,12 +31,12 @@ export function RegionalWizard({ region }: { region: RegionId }) {
     if (!raw) return;
     try {
       const parsed = JSON.parse(raw) as { q: Questionnaire; step: number };
-      if (parsed.q) setQ(parsed.q);
+      if (parsed.q) setQ(sanitizeQuestionnaire(region, parsed.q));
       if (typeof parsed.step === "number") setStep(parsed.step);
     } catch {
       /* ignore broken drafts */
     }
-  }, [storageKey]);
+  }, [region, storageKey]);
 
   useEffect(() => {
     localStorage.setItem(storageKey, JSON.stringify({ q, step }));
@@ -171,7 +172,64 @@ export function RegionalWizard({ region }: { region: RegionId }) {
                 <TextField label="Datum akte (renovatieplicht)" value={q.deedDate} onChange={(v) => patch({ deedDate: v })} placeholder="2024-06-15" />
               )}
               <NumberField label={config.locale === "fr" ? "Nombre d'occupants" : "Aantal bewoners"} value={q.householdSize} onChange={(v) => patch({ householdSize: v })} />
-              <TextField label={config.locale === "fr" ? "Label PEB actuel, si connu" : `Huidig ${config.labelName}, indien bekend`} value={q.currentLabel === "unknown" ? "" : q.currentLabel} onChange={(v) => patch({ currentLabel: v || "unknown" })} placeholder={t.unknown} />
+              {region === "nederland" ? (
+                <TextField label={`Huidig ${config.labelName}, indien bekend`} value={q.currentLabel === "unknown" ? "" : q.currentLabel} onChange={(v) => patch({ currentLabel: v || "unknown" })} placeholder={t.unknown} />
+              ) : (
+                <Select
+                  label={config.locale === "fr" ? "Label PEB actuel" : `Huidig ${config.labelName}`}
+                  value={q.currentLabel || "unknown"}
+                  onChange={(v) => patch({ currentLabel: v })}
+                  options={
+                    region === "wallonie"
+                      ? { unknown: "Je ne sais pas", "A++": "A++", "A+": "A+", A: "A", B: "B", C: "C", D: "D", E: "E", F: "F", G: "G" }
+                      : { unknown: "Weet ik niet", "A+": "A+", A: "A", B: "B", C: "C", D: "D", E: "E", F: "F", G: "G" }
+                  }
+                />
+              )}
+              {region !== "nederland" && (
+                <>
+                  <OptionalNumberField
+                    label={config.locale === "fr" ? "Année de construction" : "Bouwjaar"}
+                    value={q.constructionYear}
+                    onChange={(v) => patch({ constructionYear: v })}
+                  />
+                  <OptionalNumberField
+                    label={config.locale === "fr" ? "Année de raccordement au réseau électrique" : "Jaar van aansluiting op het elektriciteitsnet"}
+                    value={q.gridConnectionYear}
+                    onChange={(v) => patch({ gridConnectionYear: v })}
+                  />
+                  <Select
+                    label={config.locale === "fr" ? "Statut" : "Statuut"}
+                    value={q.occupancyStatus}
+                    onChange={(v) => patch({ occupancyStatus: v as Questionnaire["occupancyStatus"] })}
+                    options={
+                      region === "wallonie"
+                        ? { owner_occupier: "Propriétaire occupant", private_landlord: "Bailleur privé", social_landlord: "Bailleur vers un organisme de logement" }
+                        : { owner_occupier: "Eigenaar-bewoner, hoofdverblijfplaats", private_landlord: "Private verhuurder", social_landlord: "Verhuurder aan een woonmaatschappij" }
+                    }
+                  />
+                  <Toggle
+                    label={config.locale === "fr" ? "Autre logement ou terrain à bâtir en pleine propriété" : "Andere woning of bouwgrond volledig in volle eigendom"}
+                    checked={q.secondProperty}
+                    onChange={(v) => patch({ secondProperty: v, soleDwelling: v ? false : q.soleDwelling })}
+                  />
+                  {region === "vlaanderen" && (
+                    <Select
+                      label="Omgevingsvergunning ouder dan 5 jaar"
+                      value={q.permitOlderThan5Years}
+                      onChange={(v) => patch({ permitOlderThan5Years: v as Questionnaire["permitOlderThan5Years"] })}
+                      options={{ unknown: "Weet ik niet", yes: "Ja", no: "Nee" }}
+                    />
+                  )}
+                  {region === "wallonie" && (
+                    <>
+                      <Toggle label="Logement unique" checked={q.soleDwelling} onChange={(v) => patch({ soleDwelling: v })} />
+                      <Toggle label="Revenus locatifs sur ce logement" checked={q.rentalIncome} onChange={(v) => patch({ rentalIncome: v })} />
+                      <Toggle label="Situé en Wallonie francophone" checked={q.frenchSpeakingWallonia} onChange={(v) => patch({ frenchSpeakingWallonia: v })} />
+                    </>
+                  )}
+                </>
+              )}
             </div>
           )}
 
@@ -320,12 +378,46 @@ export function RegionalWizard({ region }: { region: RegionId }) {
               <Select label={config.locale === "fr" ? "Budget" : "Budget"} value={q.budget} onChange={(v) => patch({ budget: v as Questionnaire["budget"] })} options={labels.budget} />
               <Select label={config.locale === "fr" ? "Horizon de retour" : "Gewenste terugverdientijd"} value={q.payback} onChange={(v) => patch({ payback: v as Questionnaire["payback"] })} options={labels.payback} />
               <Toggle label={config.locale === "fr" ? "Intérêt pour un financement" : "Interesse in financiering"} checked={q.financing} onChange={(v) => patch({ financing: v })} />
-              <Select
-                label={config.locale === "fr" ? "Catégorie de revenus (optionnel, uniquement pour les aides)" : "Inkomenscategorie (optioneel, alleen voor premies)"}
-                value={q.income}
-                onChange={(v) => patch({ income: v as Questionnaire["income"] })}
-                options={region === "wallonie" ? labels.incomeWa : region === "nederland" ? labels.incomeNl : labels.incomeVl}
-              />
+              {region === "nederland" ? (
+                <Select
+                  label="Inkomenscategorie (optioneel, alleen voor premies)"
+                  value={q.income}
+                  onChange={(v) => patch({ income: v as Questionnaire["income"] })}
+                  options={labels.incomeNl}
+                />
+              ) : (
+                <>
+                  <OptionalNumberField
+                    label={config.locale === "fr" ? "Revenu imposable du ménage, dernier avertissement-extrait de rôle" : "Belastbaar gezinsinkomen, laatst beschikbare aanslagbiljet"}
+                    value={q.taxableIncome}
+                    onChange={(v) => patch({ taxableIncome: v })}
+                  />
+                  <Select
+                    label={config.locale === "fr" ? "Composition du ménage" : "Gezinssamenstelling"}
+                    value={q.householdComposition}
+                    onChange={(v) => patch({ householdComposition: v as Questionnaire["householdComposition"] })}
+                    options={region === "wallonie" ? { single: "Isolé", couple: "Couple" } : { single: "Alleenstaande", couple: "Koppel" }}
+                  />
+                  <NumberField
+                    label={config.locale === "fr" ? "Personnes à charge" : "Personen ten laste"}
+                    value={q.dependents}
+                    onChange={(v) => patch({ dependents: v })}
+                  />
+                  {region === "vlaanderen" && (
+                    <>
+                      <Toggle label="Woning in een gebied zonder aardgas" checked={q.noGasArea} onChange={(v) => patch({ noGasArea: v })} />
+                      <Toggle label="Asbestdak dat samen met nieuwe isolatie wordt aangepakt" checked={q.asbestosRoof} onChange={(v) => patch({ asbestosRoof: v })} />
+                    </>
+                  )}
+                  {region === "wallonie" && (
+                    <Toggle
+                      label="Isolation de l'enveloppe, hors châssis, entièrement en écomatériaux biosourcés"
+                      checked={q.ecoMaterials}
+                      onChange={(v) => patch({ ecoMaterials: v })}
+                    />
+                  )}
+                </>
+              )}
             </div>
           )}
 
@@ -413,6 +505,20 @@ function TextField({ label, value, onChange, placeholder }: { label: string; val
     <label className="text-sm">
       <span className="mb-1 block font-medium">{label}</span>
       <input className="w-full rounded-2xl border border-[var(--line)] px-3 py-2" value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} />
+    </label>
+  );
+}
+
+function OptionalNumberField({ label, value, onChange }: { label: string; value: number | null; onChange: (value: number | null) => void }) {
+  return (
+    <label className="text-sm">
+      <span className="mb-1 block font-medium">{label}</span>
+      <input
+        className="w-full rounded-2xl border border-[var(--line)] px-3 py-2"
+        type="number"
+        value={value ?? ""}
+        onChange={(e) => onChange(e.target.value === "" ? null : Number(e.target.value))}
+      />
     </label>
   );
 }

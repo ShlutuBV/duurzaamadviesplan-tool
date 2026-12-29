@@ -1,6 +1,22 @@
 import { resolveEnvelope } from "../defaults";
 import { clamp, round } from "../format";
 import { verifiedOn } from "../regions";
+import {
+  WA_CRITICAL_WARNING,
+  flemishLoan,
+  flemishPremium,
+  flemishProfileNotes,
+  labelAtLeast,
+  requiredWalloonLabel,
+  resolveFlemishCategory,
+  vatNote,
+  walloonCategory,
+  walloonEligibility,
+  walloonEligibleMeasure,
+  walloonLoan,
+  walloonProfileNotes,
+  walloonReductionRate,
+} from "../rules/belgium";
 import type {
   CalculationResult,
   ComponentStatus,
@@ -241,7 +257,8 @@ export function labelFor(region: RegionId, score: number): string {
     if (score <= 300) return "C";
     if (score <= 400) return "D";
     if (score <= 500) return "E";
-    return "F";
+    if (score <= 600) return "F";
+    return "G";
   }
   if (region === "wallonie") {
     if (score <= 0) return "A++";
@@ -271,7 +288,7 @@ function knownLabelScore(region: RegionId, label: string): number | null {
   const key = label.trim().toUpperCase();
   if (!key || key === "UNKNOWN") return null;
   const table: Record<string, Record<string, number>> = {
-    vlaanderen: { "A+": 0, A: 80, B: 160, C: 250, D: 350, E: 450, F: 560 },
+    vlaanderen: { "A+": 0, A: 80, B: 160, C: 250, D: 350, E: 450, F: 560, G: 640 },
     wallonie: { "A++": 0, "A+": 30, A: 70, B: 140, C: 220, D: 300, E: 390, F: 470, G: 560 },
     nederland: { "A++++": 0, "A+++": 40, "A++": 65, "A+": 90, A: 140, B: 180, C: 230, D: 275, E: 315, F: 360, G: 420 },
   };
@@ -299,54 +316,9 @@ function payback(net: number, saving: number): number | null {
   return round(net / saving, 1);
 }
 
-function vlSubsidy(q: Questionnaire, id: MeasureId, investment: number): { amount: number; note: string } {
-  const cat = q.income;
-  const low = cat === "low";
-  const midlow = cat === "midlow";
-  const unknown = cat === "unknown";
-  if (id === "battery" || id === "solar" || id === "charger") {
-    return { amount: 0, note: "Geen gewestelijke premie. De thuisbatterijpremie is sinds 1 juli 2026 gesloten." };
-  }
-  if (id === "heatpump" || id === "hybrid" || id === "hp_boiler") {
-    const type = id === "hybrid" ? "hybrid" : id === "hp_boiler" ? "boiler" : "air";
-    if (low) {
-      const base = type === "hybrid" ? 4000 : type === "boiler" ? 1200 : 6000;
-      return { amount: Math.min(base, investment * 0.5), note: "Mijn VerbouwPremie, inkomenscategorie 4: forfait, max. 50% van de factuur." };
-    }
-    if (midlow) {
-      const base = type === "hybrid" ? 3000 : type === "boiler" ? 1050 : 4500;
-      return { amount: Math.min(base, investment * 0.35), note: "Mijn VerbouwPremie, inkomenscategorie 3: forfait, max. 35% van de factuur." };
-    }
-    if (cat === "midhigh") {
-      const base = type === "hybrid" ? 800 : type === "boiler" ? 450 : 1500;
-      return { amount: Math.min(base, investment * 0.25), note: "Sinds 1 maart 2026: categorie 2 krijgt enkel premie voor warmtepomp of warmtepompboiler." };
-    }
-    if (cat === "high") {
-      const base = type === "hybrid" ? 800 : type === "boiler" ? 450 : 1500;
-      return { amount: Math.min(base, investment * 0.2), note: "Sinds 1 maart 2026: categorie 1 krijgt enkel premie voor warmtepomp of warmtepompboiler." };
-    }
-    return {
-      amount: 0,
-      note: unknown
-        ? "Inkomenscategorie niet opgegeven. Premie warmtepomp hangt af van categorie 1–4; isolatiepremie enkel voor categorie 3 en 4."
-        : "Geen premie berekend.",
-    };
-  }
-  if (id === "roof" || id === "walls" || id === "floor" || id === "windows") {
-    if (low || midlow) {
-      const pct = low ? 0.5 : 0.35;
-      const cap = id === "roof" ? (low ? 5750 : 4025) : id === "walls" ? (low ? 5000 : 3500) : id === "floor" ? (low ? 1500 : 1050) : low ? 5250 : 3675;
-      return {
-        amount: Math.min(cap, investment * pct),
-        note: `Mijn VerbouwPremie categorie ${low ? "4" : "3"}: ${low ? "50%" : "35%"} van de begrensde factuur.`,
-      };
-    }
-    return {
-      amount: 0,
-      note: "Sinds 1 maart 2026 geen isolatie- of glaspremie meer voor inkomenscategorie 1 en 2. Zonder categorie rekenen we voorzichtig € 0.",
-    };
-  }
-  return { amount: 0, note: "Geen aparte premie in deze raming." };
+function vlSubsidy(q: Questionnaire, id: MeasureId, investment: number, roofAreaM2: number): { amount: number; note: string } {
+  const premium = flemishPremium(q, id, investment, roofAreaM2);
+  return { amount: premium.amount, note: `${premium.note} ${vatNote("vlaanderen", q, id)}` };
 }
 
 function nlSubsidy(id: MeasureId, q: Questionnaire, area: { roofArea: number; wallArea: number; floorArea: number; windowArea: number }, combo: boolean): { amount: number; note: string } {
@@ -369,27 +341,34 @@ function nlSubsidy(id: MeasureId, q: Questionnaire, area: { roofArea: number; wa
   return { amount: 0, note: "Geen ISDE voor deze maatregel." };
 }
 
-function waReductionRate(q: Questionnaire): number {
-  if (q.income === "low") return 0.45;
-  if (q.income === "midlow") return 0.35;
-  if (q.income === "midhigh") return 0.1;
-  return 0;
-}
-
-function waSubsidy(q: Questionnaire, investment: number, eligibleHome: boolean): { amount: number; note: string } {
-  if (!eligibleHome) {
-    return { amount: 0, note: "Le Rénopack vise les logements PEB E, F ou G. Un logement déjà en D ou mieux sort en principe du régime." };
+function waSubsidy(
+  q: Questionnaire,
+  id: MeasureId,
+  investment: number,
+  currentLabel: string,
+): { amount: number; note: string } {
+  const check = walloonEligibility(q, currentLabel);
+  const cat = walloonCategory(q);
+  const vat = vatNote("wallonie", q, id);
+  if (!walloonEligibleMeasure(id)) {
+    return {
+      amount: 0,
+      note: `Pas de réduction Rénopack pour cette mesure. Photovoltaïque, batterie et borne ne figurent pas sur la liste des travaux éligibles. ${vat}`,
+    };
   }
-  const rate = waReductionRate(q);
-  if (q.income === "high") {
-    return { amount: 0, note: "Catégorie C4: Rénoprêt à taux préférentiel, sans réduction du montant à rembourser." };
+  if (!check.eligibleProject) {
+    return { amount: 0, note: `${check.reasons.join(" ") || "Projet non éligible au régime wallon actuel."} ${vat}` };
   }
-  if (q.income === "unknown") {
-    return { amount: 0, note: "Catégorie de revenus non renseignée. La réduction Rénopack (45% / 35% / 10%) n'est donc pas chiffrée." };
+  if (cat === "C4") {
+    return { amount: 0, note: `Catégorie C4: Rénoprêt à taux préférentiel, sans réduction du montant à rembourser. ${vat}` };
+  }
+  const rate = walloonReductionRate(q);
+  if (rate <= 0) {
+    return { amount: 0, note: `Réduction Rénopack non chiffrée pour ce profil. ${vat}` };
   }
   return {
     amount: round(investment * rate),
-    note: `Rénopack: réduction indicative de ${Math.round(rate * 100)}% du montant des travaux éligibles, imputée sur le prêt. Pas une prime versée en cash.`,
+    note: `Rénopack ${cat}: réduction indicative de ${Math.round(rate * 100)}% du montant des travaux éligibles, imputée sur le prêt. Ce n'est pas une prime versée en cash. ${vat}`,
   };
 }
 
@@ -430,7 +409,7 @@ export function calculate(region: RegionId, q: Questionnaire): CalculationResult
   let currentScore = scoreFromDemand(region, q, heat, yieldKwh);
   const known = knownLabelScore(region, q.currentLabel);
   if (known !== null) currentScore = round(currentScore * 0.45 + known * 0.55);
-  const currentLabel = labelFor(region, currentScore);
+  const currentLabel = known !== null ? q.currentLabel.trim().toUpperCase() : labelFor(region, currentScore);
 
   const peakKw = estimatePeak(q);
   const capacityCost = region === "vlaanderen" ? round(peakKw * p.capacityEurPerKw) : 0;
@@ -471,7 +450,7 @@ export function calculate(region: RegionId, q: Questionnaire): CalculationResult
     subsidyNote:
       region === "nederland"
         ? "ISDE ventilatie alleen in combinatie met isolatie."
-        : L(region, "Ventilatie is vaak een voorwaarde bij glas- of isolatiewerken.", "La ventilation est souvent une condition lors de travaux de vitrage ou d'isolation."),
+        : subsidyFor(region, q, "ventilation", ventNeeded ? 5200 : 0, g, true, currentLabel).note,
     annualSavingEur: 0,
     annualSavingKwh: 0,
     annualSavingFuel: 0,
@@ -493,7 +472,7 @@ export function calculate(region: RegionId, q: Questionnaire): CalculationResult
   const currentFuelCost = actualFuel * fuelPrice;
   const hpCost = hpElec * p.electricity;
   const hpSave = hpPossible ? Math.max(0, currentFuelCost - hpCost) : 0;
-  const hpSubsidy = subsidyFor(region, q, "heatpump", hpInvest, g, true);
+  const hpSubsidy = subsidyFor(region, q, "heatpump", hpInvest, g, true, currentLabel);
   add({
     id: "heatpump",
     applicable: hpPossible,
@@ -519,7 +498,7 @@ export function calculate(region: RegionId, q: Questionnaire): CalculationResult
   const hybridPossible = hpPossible && (q.heating === "gas_condensing" || q.heating === "gas_old");
   const hybridSave = hybridPossible ? currentFuelCost * 0.28 : 0;
   const hybridInvest = 8500;
-  const hybridSubsidy = subsidyFor(region, q, "hybrid", hybridInvest, g, true);
+  const hybridSubsidy = subsidyFor(region, q, "hybrid", hybridInvest, g, true, currentLabel);
   add({
     id: "hybrid",
     applicable: hybridPossible,
@@ -557,7 +536,7 @@ export function calculate(region: RegionId, q: Questionnaire): CalculationResult
     subsidyNote:
       region === "nederland"
         ? "Geen ISDE voor zonnepanelen. Salderen stopt op 1 januari 2027."
-        : L(region, "Geen gewestelijke premie voor zonnepanelen in deze raming.", "Pas de prime régionale pour le photovoltaïque dans cette estimation."),
+        : subsidyFor(region, q, "solar", solarPossible ? solarInvest : 0, g, true, currentLabel).note,
     annualSavingEur: round(q.solar ? 0 : solarSave),
     annualSavingKwh: round(q.solar ? yieldKwh : newYield),
     annualSavingFuel: 0,
@@ -590,11 +569,9 @@ export function calculate(region: RegionId, q: Questionnaire): CalculationResult
     investment: range(batteryPossible ? batteryInvest : 0),
     subsidy: 0,
     subsidyNote:
-      region === "vlaanderen"
-        ? "Geen thuisbatterijpremie meer. Het loket is definitief gesloten op 1 juli 2026."
-        : region === "wallonie"
-          ? "Pas de prime régionale d'achat pour une batterie domestique dans cette estimation."
-          : "Geen landelijke aankooppremie voor een thuisbatterij in deze raming.",
+      region === "nederland"
+        ? "Geen landelijke aankooppremie voor een thuisbatterij in deze raming."
+        : subsidyFor(region, q, "battery", batteryPossible ? batteryInvest : 0, g, true, currentLabel).note,
     annualSavingEur: round(batterySave),
     annualSavingKwh: round(extraSelf),
     annualSavingFuel: 0,
@@ -624,11 +601,10 @@ export function calculate(region: RegionId, q: Questionnaire): CalculationResult
     alreadyDone: q.charger === "yes",
     investment: range(1900),
     subsidy: 0,
-    subsidyNote: L(
-      region,
-      region === "nederland" ? "Geen landelijke premie voor een laadpaal in deze raming." : "Geen algemene gewestelijke premie in deze raming.",
-      "Pas de prime régionale générale pour une borne dans cette estimation.",
-    ),
+    subsidyNote:
+      region === "nederland"
+        ? "Geen landelijke premie voor een laadpaal in deze raming."
+        : subsidyFor(region, q, "charger", 1900, g, true, currentLabel).note,
     annualSavingEur: 0,
     annualSavingKwh: 0,
     annualSavingFuel: 0,
@@ -642,31 +618,80 @@ export function calculate(region: RegionId, q: Questionnaire): CalculationResult
     watchouts: [L(region, "Laat de laadpaal sturen op beschikbare zonnestroom of daluren.", "Pilotez la borne sur le solaire disponible ou les heures creuses.")],
   });
 
+  if (region !== "nederland") {
+    const boilerNeeded = q.hotWater !== "heatpump_boiler" && q.hotWater !== "solar";
+    const boilerInvest = 4200;
+    const boilerSave = boilerNeeded ? Math.max(80, actualElec * 0.04 * p.electricity) : 0;
+    const boilerSubsidy = subsidyFor(region, q, "hp_boiler", boilerInvest, g, true, currentLabel);
+    add({
+      id: "hp_boiler",
+      applicable: boilerNeeded,
+      alreadyDone: q.hotWater === "heatpump_boiler",
+      investment: range(boilerNeeded ? boilerInvest : 0),
+      subsidy: boilerNeeded ? boilerSubsidy.amount : 0,
+      subsidyNote: boilerSubsidy.note,
+      annualSavingEur: round(boilerSave),
+      annualSavingKwh: round(boilerNeeded ? 700 : 0),
+      annualSavingFuel: 0,
+      fuelUnit: "none",
+      co2Kg: round(boilerNeeded ? 180 : 0),
+      paybackYears: payback(boilerInvest - boilerSubsidy.amount, boilerSave),
+      labelEffect: L(region, "beperkte labelsprong, lager verbruik voor warm water", "saut de label limité, eau chaude plus sobre"),
+      verdict: boilerNeeded ? "consider" : "not_priority",
+      pros: [L(region, "Warm water met minder stroom of gas", "Eau chaude avec moins d'électricité ou de gaz")],
+      cons: [L(region, "Vraagt een geschikte opstelplaats", "Demande un emplacement adapté")],
+      watchouts: [L(region, "Een warmtepompboiler is geen vervanging van een slechte schil.", "Un boiler thermodynamique ne remplace pas une enveloppe faible.")],
+    });
+  }
+
   for (const m of measures) {
-    if (m.id === "roof" || m.id === "walls" || m.id === "floor" || m.id === "windows") {
-      const sub = subsidyFor(region, q, m.id, m.investment.mid, g, true);
-      m.subsidy = sub.amount;
+    if (m.id === "roof" || m.id === "walls" || m.id === "floor" || m.id === "windows" || (region === "wallonie" && m.id === "ventilation")) {
+      const sub = subsidyFor(region, q, m.id, m.investment.mid, g, true, currentLabel);
+      m.subsidy = m.applicable ? sub.amount : 0;
       m.subsidyNote = sub.note;
       m.paybackYears = payback(m.investment.mid - m.subsidy, m.annualSavingEur);
-      m.verdict = verdictFor(m.paybackYears, m.id === "windows" ? q.interest.windows : q.interest.insulation, m.applicable, m.alreadyDone, false);
+      if (m.id !== "ventilation") {
+        m.verdict = verdictFor(m.paybackYears, m.id === "windows" ? q.interest.windows : q.interest.insulation, m.applicable, m.alreadyDone, false);
+      }
     }
   }
 
-  const scenarios = buildScenarios(region, q, measures, currentScore, currentLabel);
-  const recommended = pickScenario(q, scenarios);
+  let scenarios = buildScenarios(region, q, measures, currentScore, currentLabel);
+  if (region === "wallonie") {
+    const needed = requiredWalloonLabel(currentLabel);
+    scenarios = scenarios.map((scenario) => {
+      const jumpOk = needed ? labelAtLeast(scenario.labelTo, needed) : false;
+      if (jumpOk) return scenario;
+      return {
+        ...scenario,
+        subsidy: 0,
+        netInvestment: scenario.investment,
+        paybackYears: payback(scenario.investment.mid, scenario.annualSavingEur),
+      };
+    });
+  }
+  const recommended = pickScenario(q, scenarios, region);
   const rec = scenarios.find((s) => s.id === recommended) ?? scenarios[1];
 
   const components = buildComponents(region, q, env);
   const sustainabilityScore = sustainability(q, env, currentScore, region);
 
-  const subsidies = subsidyOverview(region, q, rec);
-  const financing = financingOverview(region, q);
+  const subsidies = subsidyOverview(region, q, rec, currentLabel);
+  const eligibleWorks = measures
+    .filter((m) => {
+      if (!m.applicable || !rec.measures.includes(m.id)) return false;
+      if (region === "wallonie") return walloonEligibleMeasure(m.id);
+      if (region === "vlaanderen") return m.id !== "battery" && m.id !== "ventilation" && m.id !== "charger";
+      return false;
+    })
+    .reduce((sum, m) => sum + m.investment.mid, 0);
+  const financing = financingOverview(region, q, rec, currentLabel, eligibleWorks);
 
   const obligation =
     region === "vlaanderen"
-      ? q.ownership === "owner" || q.ownership === "buyer"
-        ? `Renovatieplicht: binnen 6 jaar na de akte naar label D of beter. Huidige schatting: ${currentLabel}. ${q.deedDate ? `Akte: ${q.deedDate}.` : "Akte datum niet ingevuld."}`
-        : "Renovatieplicht geldt voor nieuwe eigenaars: label D binnen 6 jaar na de akte."
+      ? currentLabel === "E" || currentLabel === "F" || currentLabel === "G" || q.ownership === "buyer" || q.ownership === "future_buyer"
+        ? `Renovatieplicht bij aankoop van label E of F: binnen 6 jaar naar label D of beter. Huidige schatting: ${currentLabel}. ${q.deedDate ? `Akte: ${q.deedDate}.` : "Akte datum niet ingevuld."} Mijn VerbouwBegeleiding via het Energiehuis geeft gratis advies.`
+        : "Renovatieplicht bij aankoop van label E of F: binnen 6 jaar naar label D of beter. Mijn VerbouwBegeleiding via het Energiehuis geeft gratis advies."
       : null;
 
   const honestWarnings = measures.flatMap((m) => m.watchouts).filter(Boolean);
@@ -676,6 +701,17 @@ export function calculate(region: RegionId, q: Questionnaire): CalculationResult
         ? "Un devis existant est mentionné. Comparez-le aux fourchettes de ce conseil avant de signer."
         : "Er is een bestaande offerte vermeld. Leg die naast de bandbreedtes in dit advies voordat u tekent.",
     );
+  }
+  const profileNotes =
+    region === "vlaanderen" ? flemishProfileNotes(q) : region === "wallonie" ? walloonProfileNotes(q, currentLabel) : [];
+  const criticalWarnings = region === "wallonie" ? [WA_CRITICAL_WARNING] : [];
+  if (region === "wallonie") {
+    const needed = requiredWalloonLabel(currentLabel);
+    if (needed && !labelAtLeast(rec.labelTo, needed)) {
+      criticalWarnings.push(
+        `Le scénario conseillé atteint ${rec.labelTo}. Le régime exige au minimum le label ${needed} après travaux. La réduction n'est donc pas retenue tant que ce saut n'est pas atteint.`,
+      );
+    }
   }
 
   return {
@@ -719,6 +755,8 @@ export function calculate(region: RegionId, q: Questionnaire): CalculationResult
       { label: region === "wallonie" ? "Date de vérification" : "Peildatum regels", value: verifiedOn(region) },
     ],
     honestWarnings,
+    profileNotes,
+    criticalWarnings,
     sequence:
       region === "wallonie"
         ? ["D'abord l'enveloppe: toiture, murs, sol, vitrage.", "Ensuite ventilation et étanchéité.", "Puis chauffage et eau chaude.", "Enfin solaire, batterie et borne, seulement si le profil de consommation le justifie."]
@@ -733,12 +771,11 @@ function subsidyFor(
   investment: number,
   g: ReturnType<typeof geometry>,
   combo: boolean,
+  currentLabel = "",
 ): { amount: number; note: string } {
-  if (region === "vlaanderen") return vlSubsidy(q, id, investment);
+  if (region === "vlaanderen") return vlSubsidy(q, id, investment, g.roofArea);
   if (region === "nederland") return nlSubsidy(id, q, g, combo);
-  const label = (q.currentLabel || "").toUpperCase();
-  const eligible = label === "" || label === "UNKNOWN" || label === "E" || label === "F" || label === "G";
-  return waSubsidy(q, investment, eligible);
+  return waSubsidy(q, id, investment, currentLabel);
 }
 
 function measureShell(
@@ -794,10 +831,12 @@ function buildScenarios(
   if (byId.ventilation.applicable) comfortMeasures.push("ventilation");
   if (byId.hybrid.applicable) comfortMeasures.push("hybrid");
   else if (byId.heatpump.applicable && byId.heatpump.verdict !== "not_priority") comfortMeasures.push("heatpump");
+  if (region !== "nederland" && byId.hp_boiler?.applicable) comfortMeasures.push("hp_boiler");
   if (byId.solar.applicable && !byId.solar.alreadyDone) comfortMeasures.push("solar");
   const futureMeasures = [...envelopeAll];
   if (byId.ventilation.applicable) futureMeasures.push("ventilation");
   if (byId.heatpump.applicable) futureMeasures.push("heatpump");
+  if (region !== "nederland" && byId.hp_boiler?.applicable) futureMeasures.push("hp_boiler");
   if (byId.solar.applicable && !byId.solar.alreadyDone) futureMeasures.push("solar");
   if (byId.battery.applicable && !byId.battery.alreadyDone && byId.battery.verdict !== "not_priority") futureMeasures.push("battery");
   if (byId.charger.applicable) futureMeasures.push("charger");
@@ -840,13 +879,17 @@ function buildScenarios(
   return [make("entry", entryMeasures), make("comfort", comfortMeasures), make("future", futureMeasures)];
 }
 
-function pickScenario(q: Questionnaire, scenarios: ScenarioResult[]): ScenarioResult["id"] {
+function pickScenario(q: Questionnaire, scenarios: ScenarioResult[], region: RegionId): ScenarioResult["id"] {
   const budgetCap = { lt10: 10000, "10_25": 25000, "25_50": 50000, "50_80": 80000, gt80: 140000, unknown: 40000 }[q.budget];
   const affordable = [...scenarios].reverse().find((s) => s.investment.mid <= budgetCap * 1.05);
   const sensible = scenarios.filter((s) => s.investment.mid <= budgetCap * 1.15 && (s.paybackYears === null || s.paybackYears <= 25));
   if (q.priorities.obligation >= 4 && scenarios.some((s) => s.id === "comfort")) return "comfort";
   if (q.priorities.independence >= 4 && sensible.some((s) => s.id === "future")) return "future";
   if (q.priorities.comfort >= 4 && sensible.some((s) => s.id === "comfort")) return "comfort";
+  if (region !== "nederland" && q.priorities.comfort >= 4) {
+    const comfort = scenarios.find((s) => s.id === "comfort");
+    if (comfort && comfort.investment.mid <= budgetCap * 1.15) return "comfort";
+  }
   return sensible.at(-1)?.id ?? affordable?.id ?? "entry";
 }
 
@@ -892,12 +935,18 @@ function sustainability(q: Questionnaire, env: ReturnType<typeof resolveEnvelope
   return round(clamp(labelPart + envelopeBonus * 0.6 + techBonus - Math.max(0, comfortPenalty), 18, 90));
 }
 
-function subsidyOverview(region: RegionId, q: Questionnaire, scenario: ScenarioResult): SubsidyLine[] {
+function subsidyOverview(region: RegionId, q: Questionnaire, scenario: ScenarioResult, currentLabel: string): SubsidyLine[] {
   if (region === "vlaanderen") {
+    const cat = resolveFlemishCategory(q, 2027).category;
     return [
-      { name: "Mijn VerbouwPremie", amount: scenario.subsidy, detail: "Indicatie volgens inkomenscategorie en regels vanaf 1 maart 2026. Categorie 1 en 2: enkel warmtepomp en warmtepompboiler." },
-      { name: "Thuisbatterijpremie", amount: 0, detail: "Gesloten. Geen premie meer sinds 1 juli 2026." },
-      { name: "Renovatieplicht", amount: null, detail: "Label D binnen 6 jaar na aankoop. Dit advies is geen EPC." },
+      { name: "Mijn VerbouwPremie", amount: scenario.subsidy, detail: `Indicatie voor categorie ${cat ?? "onbekend"}, grenzen 2027, factuur excl. btw. Categorie 1 en 2: sinds 1 maart 2026 geen isolatie- of glaspremie meer, enkel warmtepomp en warmtepompboiler tot en met 31 december 2027.` },
+      { name: "Thuisbatterijpremie", amount: 0, detail: "Gestopt. Het loket is definitief dicht sinds 1 juli 2026. Een thuisbatterij valt niet onder Mijn VerbouwLening. Alleen 6% btw mogelijk bij een woning ouder dan 10 jaar." },
+      { name: "Zonnepanelenpremie", amount: 0, detail: "Geen premie. Mijn VerbouwLening kan wel voor categorie 2 tot 4, onder voorwaarden." },
+      { name: "Zonneboilerpremie", amount: 0, detail: "Gestopt op 30 juni 2025." },
+      { name: "Mijn EPC-labelpremie", amount: 0, detail: "Gestopt voor nieuwe trajecten sinds 1 juli 2026." },
+      { name: "Federale laadpaalvermindering", amount: 0, detail: "Afgeschaft." },
+      { name: "Onroerende voorheffing en registratierecht", amount: 0, detail: "De vermindering voor energiezuinige gebouwen en het verlaagd registratierecht IER zijn afgeschaft." },
+      { name: "Renovatieplicht", amount: null, detail: "Bij aankoop van label E of F: binnen 6 jaar naar label D of beter. Dit advies is geen EPC." },
     ];
   }
   if (region === "nederland") {
@@ -906,25 +955,36 @@ function subsidyOverview(region: RegionId, q: Questionnaire, scenario: ScenarioR
       { name: "Salderen", amount: null, detail: "Salderen stopt op 1 januari 2027. Daarna geldt een terugleververgoeding van minimaal 50% van het kale tarief tot 2030, en terugleverkosten horen op de factuur." },
     ];
   }
+  const cat = walloonCategory(q);
+  const check = walloonEligibility(q, currentLabel);
   return [
-    { name: "Rénopack", amount: scenario.subsidy, detail: "Depuis le 1er octobre 2026, l'aide régionale passe par un prêt à 0% avec réduction du montant à rembourser pour les catégories C1 à C3." },
-    { name: "Rénoprêt", amount: null, detail: "Pour la catégorie C4 et certains bailleurs: prêt à taux préférentiel, sans réduction." },
+    { name: "Rénopack", amount: scenario.subsidy, detail: `Depuis le 1er octobre 2026, plus de prime séparée. Catégorie ${cat}. Réduction du montant à rembourser uniquement si le projet est éligible et atteint le saut de label. ${check.eligibleProject ? "Profil actuellement éligible sous réserve du contrat de crédit." : check.reasons.join(" ")}` },
+    { name: "Rénoprêt", amount: null, detail: "Pour la catégorie C4, les bailleurs et les copropriétés: prêt à taux préférentiel, sans réduction. Le taux exact est confirmé à la demande." },
+    { name: "MEBAR", amount: null, detail: "Via le CPAS, pour les revenus jusqu'au revenu d'intégration + 30%: jusqu'à 2.000 € ou 4.000 € pour isolation, châssis ou pompe à chaleur." },
+    { name: "Anciennes primes", amount: null, detail: "Régime transitoire uniquement si un devis ou bon de commande a été signé au plus tard le 13 février 2025. Demande possible jusqu'au 30 septembre 2027." },
   ];
 }
 
-function financingOverview(region: RegionId, q: Questionnaire): SubsidyLine[] {
+function financingOverview(region: RegionId, q: Questionnaire, scenario: ScenarioResult, currentLabel: string, eligibleWorks = 0): SubsidyLine[] {
   if (region === "vlaanderen") {
-    const rate = q.income === "low" ? "0%" : q.income === "midlow" ? "0,5%" : q.income === "midhigh" ? "1,5%" : "afhankelijk van categorie";
-    return [
-      { name: "Mijn VerbouwLening", amount: null, detail: `Lening van € 4.000 tot € 60.000, looptijd tot 25 jaar. Rente 2026 voor eigenaar-bewoners: categorie 4: 0%, categorie 3: 0,5%, categorie 2: 1,5%. Voor dit profiel: ${rate}. Categorie 1 komt niet in aanmerking.` },
-    ];
+    const loan = flemishLoan(q, eligibleWorks, scenario.subsidy);
+    return [{ name: "Mijn VerbouwLening", amount: loan.eligible ? loan.amount : 0, detail: loan.detail }];
   }
   if (region === "nederland") {
     return [
       { name: "Nationaal Warmtefonds", amount: null, detail: "Energiebespaarlening van € 1.000 tot € 29.000. Bij een verzamelinkomen onder € 60.000 mogelijk 0% rente. Anders circa 4,16% tot 4,57% afhankelijk van de looptijd (peildatum 28 december 2026)." },
     ];
   }
+  const loan = walloonLoan(q, eligibleWorks);
+  const check = walloonEligibility(q, currentLabel);
+  const needed = requiredWalloonLabel(currentLabel);
+  const jumpOk = needed ? labelAtLeast(scenario.labelTo, needed) : false;
+  const open = check.eligibleProject && jumpOk;
   return [
-    { name: "Rénopack / Rénoprêt", amount: null, detail: "SWCS ou Fonds du Logement de Wallonie. Plafond indicatif: 75.000 € pour une maison, 60.000 € pour un appartement. Un audit logement récent est en principe requis pour le financement." },
+    {
+      name: "Rénopack / Rénoprêt",
+      amount: open ? loan.amount : 0,
+      detail: `${loan.detail} Photovoltaïque, batterie et borne restent hors réduction. Un audit logement de moins d'un an est en principe requis.${open ? "" : " Le prêt n'est pas retenu tant que le saut de label ou les autres conditions ne sont pas atteints."}`,
+    },
   ];
 }

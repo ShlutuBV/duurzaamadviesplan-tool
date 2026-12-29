@@ -109,7 +109,9 @@ export function fallbackNarrative(
       { year: fr ? "Année 4" : "Jaar 4", title: fr ? "Solaire et pilotage" : "Zon en sturing", detail: fr ? "Ajouter ou optimiser le photovoltaïque, puis seulement étudier une batterie." : "Zonnepanelen toevoegen of optimaliseren, en pas daarna een batterij onderzoeken." },
       { year: fr ? "Année 5" : "Jaar 5", title: fr ? "Contrôle et suite" : "Controle en vervolg", detail: fr ? "Comparer devis, aides et consommation réelle après les premiers travaux." : "Vergelijk offertes, premies en het echte verbruik na de eerste werken." },
     ],
-    subsidies: calc.subsidies.map((s) => `${s.name}: ${s.detail}`).join(" "),
+    subsidies: fr
+      ? `Les aides ci-dessous suivent les règles vérifiées le ${calc.verifiedOn}. Le montant retenu pour le scénario conseillé est ${euro(scenario.subsidy, locale)}. Les conditions, les régimes arrêtés et le financement sont détaillés dans les lignes suivantes.`
+      : `De steun hieronder volgt de regels gecontroleerd op ${calc.verifiedOn}. Voor het aanbevolen scenario is ${euro(scenario.subsidy, locale)} geraamd. Voorwaarden, gestopte regelingen en financiering staan in de regels hieronder.`,
     assumptions: fr
       ? "Les montants utilisent des prix indicatifs de décembre 2026, une autoconsommation standard et une fourchette d'investissement de ±15%. Une hausse ou une baisse de 20% des prix de l'énergie change l'économie annuelle dans la même proportion."
       : "De bedragen gebruiken indicatieve prijzen van december 2026, een standaard zelfverbruik en een investeringsband van ±15%. Als energieprijzen 20% stijgen of dalen, beweegt de jaarbesparing in dezelfde richting.",

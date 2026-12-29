@@ -40,6 +40,21 @@ export function sanitizeQuestionnaire(region: RegionId, input: unknown): Questio
     priorities: { ...base.priorities, ...(q.priorities ?? {}) },
     interest: { ...base.interest, ...(q.interest ?? {}) },
     meter: q.meter ?? null,
+    taxableIncome: q.taxableIncome == null || String(q.taxableIncome) === "" ? null : num(q.taxableIncome, 0, 0, 500000),
+    householdComposition: q.householdComposition === "single" ? "single" : "couple",
+    dependents: num(q.dependents, base.dependents, 0, 10),
+    occupancyStatus:
+      q.occupancyStatus === "private_landlord" || q.occupancyStatus === "social_landlord" ? q.occupancyStatus : "owner_occupier",
+    secondProperty: Boolean(q.secondProperty),
+    constructionYear: q.constructionYear == null ? null : num(q.constructionYear, 0, 1800, 2026) || null,
+    gridConnectionYear: q.gridConnectionYear == null ? null : num(q.gridConnectionYear, 0, 1800, 2026) || null,
+    permitOlderThan5Years: q.permitOlderThan5Years === "yes" || q.permitOlderThan5Years === "no" ? q.permitOlderThan5Years : "unknown",
+    noGasArea: Boolean(q.noGasArea),
+    asbestosRoof: Boolean(q.asbestosRoof),
+    ecoMaterials: Boolean(q.ecoMaterials),
+    rentalIncome: Boolean(q.rentalIncome),
+    soleDwelling: q.soleDwelling !== false,
+    frenchSpeakingWallonia: q.frenchSpeakingWallonia !== false,
   };
 }
 

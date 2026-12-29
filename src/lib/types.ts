@@ -13,6 +13,9 @@ export type RoofType = "pitched" | "flat" | "combined";
 export type Orientation = "south" | "southwest" | "southeast" | "east" | "west" | "eastwest" | "north" | "unknown";
 export type Shading = "none" | "light" | "heavy";
 export type Ownership = "owner" | "buyer" | "future_buyer";
+export type OccupancyStatus = "owner_occupier" | "private_landlord" | "social_landlord";
+export type HouseholdComposition = "single" | "couple";
+export type YesNoUnknown = "yes" | "no" | "unknown";
 export type InsulationLevel = "none" | "poor" | "moderate" | "good" | "excellent" | "unknown";
 export type Glazing = "single" | "double" | "hr" | "triple" | "unknown";
 export type WindowAge = "lt5" | "5_15" | "gt15" | "unknown";
@@ -145,6 +148,20 @@ export interface Questionnaire {
   payback: PaybackHorizon;
   financing: boolean;
   income: IncomeBand;
+  taxableIncome: number | null;
+  householdComposition: HouseholdComposition;
+  dependents: number;
+  occupancyStatus: OccupancyStatus;
+  secondProperty: boolean;
+  constructionYear: number | null;
+  gridConnectionYear: number | null;
+  permitOlderThan5Years: YesNoUnknown;
+  noGasArea: boolean;
+  asbestosRoof: boolean;
+  ecoMaterials: boolean;
+  rentalIncome: boolean;
+  soleDwelling: boolean;
+  frenchSpeakingWallonia: boolean;
 }
 
 export interface FollowUpQuestion {
@@ -273,6 +290,8 @@ export interface CalculationResult {
   assumptions: { label: string; value: string }[];
   honestWarnings: string[];
   sequence: string[];
+  profileNotes: string[];
+  criticalWarnings: string[];
 }
 
 export interface Narrative {

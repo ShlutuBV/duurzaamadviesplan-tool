@@ -201,9 +201,19 @@ export function ReportView({ report }: { report: StoredReport }) {
 
         <section className="print-break mt-10">
           <h2 className="text-2xl font-semibold text-[var(--navy)]">{fr ? "7. Aides & financement" : "7. Premies, subsidies & financiering"}</h2>
-          <p className="mt-2 text-sm text-[var(--muted)]">{fr ? "Vérifié en" : "Gecontroleerd in"} {calc.verifiedOn}</p>
+          <p className="mt-2 text-sm text-[var(--muted)]">{fr ? "Vérifié le" : "Gecontroleerd op"} {calc.verifiedOn}</p>
+          {(calc.criticalWarnings ?? []).map((warning) => (
+            <p key={warning} className="mt-3 rounded-2xl bg-red-50 px-4 py-3 text-sm font-medium text-red-900">{warning}</p>
+          ))}
           <p className="mt-3 leading-7">{narrative.subsidies}</p>
           {calc.obligation && <p className="mt-3 rounded-2xl bg-[var(--green-soft)] px-4 py-3 text-sm">{calc.obligation}</p>}
+          {(calc.profileNotes ?? []).length > 0 && (
+            <ul className="mt-4 space-y-2 text-sm">
+              {calc.profileNotes.map((note) => (
+                <li key={note} className="rounded-2xl bg-[var(--sand)] px-4 py-3 leading-6">{note}</li>
+              ))}
+            </ul>
+          )}
           <ul className="mt-4 space-y-2 text-sm">
             {[...calc.subsidies, ...calc.financing].map((line) => (
               <li key={line.name} className="rounded-2xl border border-[var(--line)] px-4 py-3">

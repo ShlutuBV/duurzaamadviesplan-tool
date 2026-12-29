@@ -74,6 +74,20 @@ export function emptyQuestionnaire(region: RegionId): Questionnaire {
     payback: "medium",
     financing: false,
     income: "unknown",
+    taxableIncome: null,
+    householdComposition: "couple",
+    dependents: 0,
+    occupancyStatus: "owner_occupier",
+    secondProperty: false,
+    constructionYear: null,
+    gridConnectionYear: null,
+    permitOlderThan5Years: "unknown",
+    noGasArea: false,
+    asbestosRoof: false,
+    ecoMaterials: false,
+    rentalIncome: false,
+    soleDwelling: true,
+    frenchSpeakingWallonia: true,
   };
 }
 
