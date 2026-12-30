@@ -7,15 +7,29 @@ import { copyFor, localeOf } from "@/lib/copy";
 import { componentDetail, fuelUnitLabel, trafficLabel } from "@/lib/display";
 import { euro, num, rangeEuro } from "@/lib/format";
 import { REGIONS } from "@/lib/regions";
+import { paymentCopy } from "@/lib/payments/copy";
 import type { MeasureId, StoredReport } from "@/lib/types";
 
 const productOrder: MeasureId[] = ["solar", "battery", "heatpump", "roof", "windows", "charger"];
 
-export function ReportView({ report }: { report: StoredReport }) {
+export function ReportView({
+  report,
+  payment,
+}: {
+  report: StoredReport;
+  payment?: {
+    packageId: string;
+    demo: boolean;
+    includesConsultation: boolean;
+    consultationKind: "phone" | "home" | null;
+    customerEmail: string | null;
+  };
+}) {
   const region = report.region;
   const config = REGIONS[region];
   const t = copyFor(region);
   const locale = localeOf(region);
+  const pay = paymentCopy(locale);
   const fr = locale === "fr";
   const calc = report.calculation;
   const narrative = report.narrative;
@@ -58,6 +72,14 @@ export function ReportView({ report }: { report: StoredReport }) {
         <p className={`mb-4 rounded-2xl px-4 py-3 text-sm ${report.synthesisMode === "demo" ? "bg-amber-50 text-amber-900" : "bg-[var(--green-soft)] text-[var(--green)]"}`}>
           {report.synthesisMode === "demo" ? t.demoBanner : t.liveBanner}
         </p>
+        {payment?.demo && <p className="mb-4 rounded-2xl bg-amber-50 px-4 py-3 text-sm text-amber-900">{pay.demoBanner}</p>}
+        <p className="mb-4 text-sm text-[var(--navy)]">{pay.sellerLine}</p>
+        {payment?.includesConsultation && (
+          <div className="mb-4 rounded-2xl bg-[var(--green-soft)] px-4 py-3 text-sm text-[var(--green)]">
+            <p className="font-semibold">{pay.consultationTitle}</p>
+            <p className="mt-1 leading-6">{pay.consultationBody}</p>
+          </div>
+        )}
 
         <section>
           <p className="text-sm font-semibold uppercase tracking-[0.16em] text-[var(--green)]">{fr ? "1. Synthèse" : "1. Samenvatting"}</p>
