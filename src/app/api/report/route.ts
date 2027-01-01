@@ -42,7 +42,12 @@ export async function POST(request: Request) {
       narrative,
       check,
     };
-    await saveReport(report);
+    try {
+      await saveReport(report);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Rapport kon niet worden bewaard";
+      return Response.json({ error: message }, { status: 500 });
+    }
     return Response.json({ id, synthesisMode: report.synthesisMode, product });
   }
 
@@ -59,6 +64,11 @@ export async function POST(request: Request) {
     calculation: content.calculation,
     narrative: content.narrative,
   };
-  await saveReport(report);
+  try {
+    await saveReport(report);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Rapport kon niet worden bewaard";
+    return Response.json({ error: message }, { status: 500 });
+  }
   return Response.json({ id, synthesisMode: report.synthesisMode, product: "full" });
 }
