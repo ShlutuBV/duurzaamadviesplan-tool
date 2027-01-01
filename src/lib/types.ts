@@ -1,5 +1,7 @@
 export type RegionId = "vlaanderen" | "nederland" | "wallonie";
 export type Locale = "nl" | "fr";
+export type ProductId = "full" | "battery" | "solar" | "heatpump" | "renovation";
+export type HeatEmitters = "radiators_high" | "radiators_low" | "floor" | "air" | "unknown";
 
 export type PropertyType = "detached" | "semi" | "corner" | "terraced" | "apartment";
 export type ConstructionPeriod =
@@ -162,6 +164,7 @@ export interface Questionnaire {
   rentalIncome: boolean;
   soleDwelling: boolean;
   frenchSpeakingWallonia: boolean;
+  heatEmitters: HeatEmitters;
 }
 
 export interface FollowUpQuestion {
@@ -307,14 +310,34 @@ export interface Narrative {
   nextStep: string;
 }
 
+export interface CheckSection {
+  title: string;
+  body: string;
+  items?: string[];
+}
+
+export interface CheckResult {
+  product: Exclude<ProductId, "full">;
+  headline: string;
+  verdict: "recommended" | "consider" | "not_recommended";
+  verdictTitle: string;
+  verdictReason: string;
+  dataSource: "meter" | "estimate" | "answers";
+  metrics: { label: string; value: string }[];
+  sections: CheckSection[];
+  disclaimer: string;
+}
+
 export interface StoredReport {
   id: string;
   region: RegionId;
   createdAt: string;
   synthesisMode: "live" | "demo";
+  product?: ProductId;
   questionnaire: Questionnaire;
   followUpQuestions: FollowUpQuestion[];
   followUpAnswers: FollowUpAnswer[];
   calculation: CalculationResult;
   narrative: Narrative;
+  check?: CheckResult;
 }

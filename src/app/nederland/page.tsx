@@ -1,5 +1,5 @@
-import { RegionalWizard } from "@/components/RegionalWizard";
+import { SiteHub } from "@/components/SiteHub";
 
 export default function NederlandPage() {
-  return <RegionalWizard region="nederland" />;
+  return <SiteHub region="nederland" />;
 }

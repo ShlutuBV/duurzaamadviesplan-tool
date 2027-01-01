@@ -50,7 +50,7 @@ export default function HomePage() {
               <p className="mt-1 text-sm text-[var(--muted)]">{card.region.domain}</p>
               <p className="mt-4 text-[15px] leading-6 text-[var(--ink)]">{card.text}</p>
               <span className="mt-6 inline-flex rounded-full bg-[var(--navy)] px-4 py-2 text-sm font-medium text-white">
-                {card.region.locale === "fr" ? "Ouvrir l'outil" : "Open de vragenlijst"}
+                {card.region.locale === "fr" ? "Choisir un rapport" : "Kies een rapport"}
               </span>
             </Link>
           ))}

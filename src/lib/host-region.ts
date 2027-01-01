@@ -1,5 +1,15 @@
 import type { RegionId } from "./types";
 
+/**
+ * Host-naar-regio mapping. Pas alleen deze lijst aan als het subdomein wijzigt.
+ * Elk apex-domein matcht ook www. en elk subdomein (app., portal., mijn., mon., …).
+ */
+export const HOST_REGION_MAP: { domain: string; region: RegionId }[] = [
+  { domain: "duurzaamadviesplan.nl", region: "nederland" },
+  { domain: "duurzaamadviesplan.be", region: "vlaanderen" },
+  { domain: "planrenovationdurable.be", region: "wallonie" },
+];
+
 const PREVIEW_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]", "vercel.app"]);
 
 export function normalizeHost(value: string | null | undefined): string {
@@ -21,15 +31,27 @@ export function isPreviewHost(host: string): boolean {
   return PREVIEW_HOSTS.has(normalized) || normalized.endsWith(".vercel.app");
 }
 
-function matchesDomain(host: string, domain: string): boolean {
-  return host === domain || host.endsWith(`.${domain}`);
+export function matchesDomain(host: string, domain: string): boolean {
+  const normalized = normalizeHost(host);
+  const apex = domain.trim().toLowerCase();
+  return normalized === apex || normalized === `www.${apex}` || normalized.endsWith(`.${apex}`);
 }
 
 export function regionForHost(host: string): RegionId | null {
   const normalized = normalizeHost(host);
   if (!normalized || isPreviewHost(normalized)) return null;
-  if (matchesDomain(normalized, "duurzaamadviesplan.nl")) return "nederland";
-  if (matchesDomain(normalized, "duurzaamadviesplan.be")) return "vlaanderen";
-  if (matchesDomain(normalized, "planrenovationdurable.be")) return "wallonie";
-  return null;
+  return HOST_REGION_MAP.find((entry) => matchesDomain(normalized, entry.domain))?.region ?? null;
+}
+
+export function requestOrigin(headers: { get(name: string): string | null }, fallbackUrl?: string): string {
+  const hostHeader = headers.get("x-forwarded-host") || headers.get("host");
+  const host = (hostHeader ?? "").split(",")[0]?.trim() || (fallbackUrl ? new URL(fallbackUrl).host : "");
+  const proto =
+    headers.get("x-forwarded-proto")?.split(",")[0]?.trim() ||
+    (fallbackUrl ? new URL(fallbackUrl).protocol.replace(":", "") : "https");
+  return `${proto}://${host}`;
+}
+
+export function reportUrl(origin: string, reportId: string): string {
+  return `${origin.replace(/\/$/, "")}/rapport/${reportId}`;
 }

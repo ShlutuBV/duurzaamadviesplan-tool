@@ -11,7 +11,8 @@ export function middleware(request: NextRequest) {
   if (!region) return NextResponse.next();
   const forwardedProto = request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim();
   const proto = forwardedProto || request.nextUrl.protocol.replace(":", "") || "https";
-  const url = new URL(`${proto}://${host}${REGIONS[region].path}`);
+  const requestHostHeader = (request.headers.get("x-forwarded-host") || request.headers.get("host") || host).split(",")[0]?.trim() || host;
+  const url = new URL(`${proto}://${requestHostHeader}${REGIONS[region].path}`);
   url.search = request.nextUrl.search;
   return NextResponse.redirect(url);
 }

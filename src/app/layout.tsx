@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import { Geist } from "next/font/google";
+import { requestOrigin } from "@/lib/host-region";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -7,10 +9,16 @@ const geistSans = Geist({
   subsets: ["latin"],
 });
 
-export const metadata: Metadata = {
-  title: "Duurzaam Adviesplan",
-  description: "Persoonlijk renovatieadvies op maat voor Vlaanderen, Nederland en Wallonië.",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const headerStore = await headers();
+  const origin = requestOrigin(headerStore);
+  return {
+    metadataBase: new URL(origin),
+    title: "Duurzaam Adviesplan",
+    description: "Persoonlijk renovatieadvies op maat voor Vlaanderen, Nederland en Wallonië.",
+    alternates: { canonical: "./" },
+  };
+}
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (

@@ -1,15 +1,21 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { isPreviewHost, normalizeHost, regionForHost, requestHost } from "../src/lib/host-region";
+import { HOST_REGION_MAP, isPreviewHost, normalizeHost, regionForHost, reportUrl, requestHost, requestOrigin } from "../src/lib/host-region";
 
-test("production hosts map to the matching region", () => {
-  assert.equal(regionForHost("app.duurzaamadviesplan.nl"), "nederland");
-  assert.equal(regionForHost("duurzaamadviesplan.nl"), "nederland");
-  assert.equal(regionForHost("www.duurzaamadviesplan.nl"), "nederland");
-  assert.equal(regionForHost("app.duurzaamadviesplan.be"), "vlaanderen");
-  assert.equal(regionForHost("duurzaamadviesplan.be"), "vlaanderen");
-  assert.equal(regionForHost("app.planrenovationdurable.be"), "wallonie");
-  assert.equal(regionForHost("planrenovationdurable.be"), "wallonie");
+test("host mapping lives in one list and covers apex, www and any subdomain", () => {
+  assert.deepEqual(
+    HOST_REGION_MAP.map((entry) => entry.domain),
+    ["duurzaamadviesplan.nl", "duurzaamadviesplan.be", "planrenovationdurable.be"],
+  );
+  for (const host of ["duurzaamadviesplan.nl", "www.duurzaamadviesplan.nl", "app.duurzaamadviesplan.nl", "portal.duurzaamadviesplan.nl", "mijn.duurzaamadviesplan.nl"]) {
+    assert.equal(regionForHost(host), "nederland");
+  }
+  for (const host of ["duurzaamadviesplan.be", "www.duurzaamadviesplan.be", "portal.duurzaamadviesplan.be", "mijn.duurzaamadviesplan.be"]) {
+    assert.equal(regionForHost(host), "vlaanderen");
+  }
+  for (const host of ["planrenovationdurable.be", "www.planrenovationdurable.be", "mon.planrenovationdurable.be", "portal.planrenovationdurable.be"]) {
+    assert.equal(regionForHost(host), "wallonie");
+  }
 });
 
 test("preview and local hosts keep the region picker", () => {
@@ -22,14 +28,17 @@ test("preview and local hosts keep the region picker", () => {
 test("forwarded host wins and ports are ignored", () => {
   const headers = {
     get(name: string) {
-      if (name === "x-forwarded-host") return "App.Duurzaamadviesplan.NL:443, internal.vercel.app";
+      if (name === "x-forwarded-host") return "Portal.Duurzaamadviesplan.NL:443, internal.vercel.app";
       if (name === "host") return "localhost:43123";
+      if (name === "x-forwarded-proto") return "https";
       return null;
     },
   };
-  assert.equal(requestHost(headers), "app.duurzaamadviesplan.nl");
+  assert.equal(requestHost(headers), "portal.duurzaamadviesplan.nl");
   assert.equal(regionForHost(requestHost(headers)), "nederland");
-  assert.equal(normalizeHost("APP.PLANRENOVATIONDURABLE.BE:443"), "app.planrenovationdurable.be");
+  assert.equal(normalizeHost("WWW.PLANRENOVATIONDURABLE.BE:443"), "www.planrenovationdurable.be");
+  assert.equal(requestOrigin(headers), "https://Portal.Duurzaamadviesplan.NL:443");
+  assert.equal(reportUrl(requestOrigin(headers), "abc"), "https://Portal.Duurzaamadviesplan.NL:443/rapport/abc");
 });
 
 test("lookalike hosts do not map to a region", () => {
