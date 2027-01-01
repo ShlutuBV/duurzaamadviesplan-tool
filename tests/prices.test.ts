@@ -14,12 +14,18 @@ import { paymentCopy } from "../src/lib/payments/copy";
 
 test("default package prices include VAT amounts from one config", () => {
   const packages = paymentPackages();
+  assert.equal(packages.battery.amountEur, 49);
+  assert.equal(packages.battery.memberAmountEur, 0);
+  assert.equal(packages.solar.amountEur, 49);
+  assert.equal(packages.heatpump.amountEur, 49);
+  assert.equal(packages.renovation.amountEur, 79);
   assert.equal(packages.digital.amountEur, 129);
   assert.equal(packages.digital.memberAmountEur, 79);
   assert.equal(packages.phone.amountEur, 249);
   assert.equal(packages.home.amountEur, 349);
   assert.equal(priceForPackage("digital", false), 129);
   assert.equal(priceForPackage("digital", true), 79);
+  assert.equal(priceForPackage("battery", true), 0);
   assert.equal(priceForPackage("phone", true), 249);
   assert.equal(eurosToCents(129), 12900);
 });
@@ -60,6 +66,7 @@ test("without Stripe keys the payment flow stays in demo mode", () => {
 
 test("digital checkout requires the withdrawal waiver; consultation also needs early-start consent", () => {
   assert.equal(consentsSatisfied("digital", { digitalWaiver: true }), true);
+  assert.equal(consentsSatisfied("battery", { digitalWaiver: true }), true);
   assert.equal(consentsSatisfied("digital", { digitalWaiver: false }), false);
   assert.equal(consentsSatisfied("phone", { digitalWaiver: true, consultationEarlyStart: false }), false);
   assert.equal(consentsSatisfied("home", { digitalWaiver: true, consultationEarlyStart: true }), true);

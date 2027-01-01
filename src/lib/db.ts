@@ -27,6 +27,18 @@ export async function sql<T = Record<string, unknown>>(
   return (await (await cache.dbLocal).query<T>(text, params)).rows;
 }
 
+export async function closeDb(): Promise<void> {
+  if (cache.dbPool) {
+    await cache.dbPool.end();
+    cache.dbPool = undefined;
+  }
+  if (cache.dbLocal) {
+    const db = await cache.dbLocal.catch(() => null);
+    cache.dbLocal = undefined;
+    await db?.close().catch(() => undefined);
+  }
+}
+
 async function startLocal(): Promise<PGlite> {
   const db = new PGlite(process.env.NODE_ENV === "production" ? undefined : ".pglite");
   try {

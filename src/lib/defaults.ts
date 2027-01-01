@@ -88,6 +88,7 @@ export function emptyQuestionnaire(region: RegionId): Questionnaire {
     rentalIncome: false,
     soleDwelling: true,
     frenchSpeakingWallonia: true,
+    heatEmitters: "unknown",
   };
 }
 

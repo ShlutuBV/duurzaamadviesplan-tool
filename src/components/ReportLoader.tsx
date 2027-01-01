@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { ReportView } from "./ReportView";
+import { CheckReportView } from "./CheckReportView";
 import { ReportTeaserView } from "./ReportTeaser";
 import { paymentCopy } from "@/lib/payments/copy";
 import type { ReportTeaser } from "@/lib/payments/teaser";
@@ -13,6 +14,7 @@ type UnpaidPayload = {
   synthesisMode: "live" | "demo";
   paid: false;
   teaser: ReportTeaser;
+  product?: string;
 };
 
 type PaidPayload = StoredReport & {
@@ -73,6 +75,7 @@ export function ReportLoader({ id }: { id: string }) {
   }, [checkoutState, load, paid]);
 
   if (error) return <main className="mx-auto max-w-3xl px-5 py-16 text-[var(--navy)]">{error}</main>;
+  if (paid?.check) return <CheckReportView report={paid} payment={paid.payment} />;
   if (paid) return <ReportView report={paid} payment={paid.payment} />;
   if (!unpaid) return <main className="mx-auto max-w-3xl px-5 py-16 text-[var(--muted)]">Rapport laden…</main>;
 
@@ -93,6 +96,7 @@ export function ReportLoader({ id }: { id: string }) {
         teaser={unpaid.teaser}
         synthesisMode={unpaid.synthesisMode}
         checkoutState={checkoutState}
+        product={unpaid.product ?? unpaid.teaser.product ?? "full"}
         onPaid={() => {
           load().catch((err: unknown) => setError(err instanceof Error ? err.message : "Rapport niet gevonden"));
         }}

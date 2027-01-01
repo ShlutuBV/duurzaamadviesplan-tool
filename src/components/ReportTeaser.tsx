@@ -7,6 +7,7 @@ import type { ReportTeaser as Teaser } from "@/lib/payments/teaser";
 import { REGIONS } from "@/lib/regions";
 import type { RegionId } from "@/lib/types";
 import { CheckoutPanel } from "./CheckoutPanel";
+import { PartnerConsent } from "./PartnerConsent";
 
 export function ReportTeaserView({
   id,
@@ -14,6 +15,7 @@ export function ReportTeaserView({
   teaser,
   synthesisMode,
   checkoutState,
+  product = "full",
   onPaid,
 }: {
   id: string;
@@ -21,6 +23,7 @@ export function ReportTeaserView({
   teaser: Teaser;
   synthesisMode: "live" | "demo";
   checkoutState: string | null;
+  product?: string;
   onPaid: () => void;
 }) {
   const config = REGIONS[region];
@@ -50,7 +53,7 @@ export function ReportTeaserView({
           {checkoutState === "cancel" && <p className="mb-4 rounded-2xl bg-amber-50 px-4 py-3 text-sm text-amber-900">{pay.paymentCanceled}</p>}
           {checkoutState === "success" && <p className="mb-4 rounded-2xl bg-[var(--green-soft)] px-4 py-3 text-sm text-[var(--green)]">{pay.waitingPayment}</p>}
           <p className="text-sm font-semibold uppercase tracking-[0.16em] text-[var(--green)]">{pay.teaserKicker}</p>
-          <h2 className="mt-2 text-3xl font-semibold text-[var(--navy)]">{pay.teaserTitle}</h2>
+          <h2 className="mt-2 text-3xl font-semibold text-[var(--navy)]">{teaser.verdictTitle ?? pay.teaserTitle}</h2>
           <p className="mt-3 leading-7">{pay.teaserLead}</p>
           <div className="mt-5 grid gap-4 sm:grid-cols-3">
             <div className="rounded-2xl bg-[var(--sand)] p-4">
@@ -77,7 +80,8 @@ export function ReportTeaserView({
           <p className="mt-6 text-sm text-[var(--muted)]">{pay.lockedHint}</p>
         </section>
 
-        <CheckoutPanel reportId={id} region={region} onPaid={onPaid} />
+        <PartnerConsent reportId={id} region={region} />
+        <CheckoutPanel reportId={id} region={region} product={product} onPaid={onPaid} />
         <p className="mt-4 text-xs leading-5 text-[var(--muted)]">{t.disclaimer}</p>
       </article>
     </main>

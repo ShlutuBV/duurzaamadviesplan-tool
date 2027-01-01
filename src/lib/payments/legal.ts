@@ -41,7 +41,7 @@ export function requiredConsents(packageId: PackageId): {
 } {
   return {
     digitalWaiver: true,
-    consultationEarlyStart: packageId !== "digital",
+    consultationEarlyStart: packageId === "phone" || packageId === "home",
   };
 }
 
@@ -50,6 +50,6 @@ export function consentsSatisfied(
   input: { digitalWaiver?: unknown; consultationEarlyStart?: unknown },
 ): boolean {
   if (input.digitalWaiver !== true) return false;
-  if (packageId === "digital") return true;
-  return input.consultationEarlyStart === true;
+  if (packageId === "phone" || packageId === "home") return input.consultationEarlyStart === true;
+  return true;
 }

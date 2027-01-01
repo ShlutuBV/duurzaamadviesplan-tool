@@ -1,5 +1,5 @@
-import { RegionalWizard } from "@/components/RegionalWizard";
+import { SiteHub } from "@/components/SiteHub";
 
 export default function VlaanderenPage() {
-  return <RegionalWizard region="vlaanderen" />;
+  return <SiteHub region="vlaanderen" />;
 }

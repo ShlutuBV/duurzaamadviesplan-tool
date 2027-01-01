@@ -16,6 +16,7 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
       synthesisMode: report.synthesisMode,
       paid: false,
       teaser: buildTeaser(report),
+      product: report.product ?? "full",
     });
   }
   return Response.json({

@@ -4,6 +4,7 @@ import {
   eurosToCents,
   isPackageId,
   memberCodeAccepted,
+  memberCodeAllowed,
   normalizeMemberCode,
   paymentPackages,
   paymentsDemoMode,
@@ -14,14 +15,7 @@ import { consentsSatisfied } from "@/lib/payments/legal";
 import { paymentCopy } from "@/lib/payments/copy";
 import { createCheckoutSession, findActivePromotionCode } from "@/lib/payments/stripe";
 import { getPayment, isPaid, markPaymentPaid, upsertPendingPayment } from "@/lib/payments/store";
-
-function originOf(request: Request): string {
-  const url = new URL(request.url);
-  const forwardedHost = request.headers.get("x-forwarded-host")?.split(",")[0]?.trim();
-  const host = forwardedHost || request.headers.get("host") || url.host;
-  const proto = request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim() || url.protocol.replace(":", "");
-  return `${proto}://${host}`;
-}
+import { requestOrigin } from "@/lib/host-region";
 
 export async function POST(request: Request) {
   const body = (await request.json().catch(() => null)) as {
@@ -53,7 +47,7 @@ export async function POST(request: Request) {
   let promotionCodeId: string | null = null;
 
   if (memberCode) {
-    if (body.packageId !== "digital") {
+    if (!memberCodeAllowed(body.packageId)) {
       return Response.json({ error: copy.memberInvalid }, { status: 400 });
     }
     if (stripeConfigured()) {
@@ -83,6 +77,23 @@ export async function POST(request: Request) {
   const pack = paymentPackages()[body.packageId];
   const amountEur = promotionCodeId ? pack.amountEur : priceForPackage(body.packageId, memberApplied);
 
+  if (amountEur === 0) {
+    await upsertPendingPayment({
+      reportId: report.id,
+      packageId: body.packageId,
+      amountCents: 0,
+      memberCodeApplied: true,
+      stripeSessionId: null,
+      includesConsultation: pack.includesConsultation,
+      consultationKind: pack.consultationKind,
+      demo: paymentsDemoMode(),
+      consentDigitalWaiver: true,
+      consentConsultationStart: body.packageId === "phone" || body.packageId === "home",
+    });
+    await markPaymentPaid({ reportId: report.id, demo: paymentsDemoMode() });
+    return Response.json({ paid: true, free: true, reportUrl: `/rapport/${report.id}` });
+  }
+
   if (paymentsDemoMode()) {
     await upsertPendingPayment({
       reportId: report.id,
@@ -94,7 +105,7 @@ export async function POST(request: Request) {
       consultationKind: pack.consultationKind,
       demo: true,
       consentDigitalWaiver: true,
-      consentConsultationStart: body.packageId !== "digital",
+      consentConsultationStart: body.packageId === "phone" || body.packageId === "home",
     });
     if (body?.demoConfirm === true) {
       await markPaymentPaid({ reportId: report.id, demo: true });
@@ -104,7 +115,7 @@ export async function POST(request: Request) {
   }
 
   const session = await createCheckoutSession({
-    origin: originOf(request),
+    origin: requestOrigin(request.headers, request.url),
     reportId: report.id,
     region: report.region,
     packageId: body.packageId,
@@ -123,7 +134,7 @@ export async function POST(request: Request) {
     consultationKind: pack.consultationKind,
     demo: false,
     consentDigitalWaiver: true,
-    consentConsultationStart: body.packageId !== "digital",
+    consentConsultationStart: body.packageId === "phone" || body.packageId === "home",
   });
 
   if (!session.url) return Response.json({ error: "Checkout kon niet worden gestart" }, { status: 502 });

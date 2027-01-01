@@ -55,6 +55,10 @@ export function sanitizeQuestionnaire(region: RegionId, input: unknown): Questio
     rentalIncome: Boolean(q.rentalIncome),
     soleDwelling: q.soleDwelling !== false,
     frenchSpeakingWallonia: q.frenchSpeakingWallonia !== false,
+    heatEmitters:
+      q.heatEmitters === "radiators_high" || q.heatEmitters === "radiators_low" || q.heatEmitters === "floor" || q.heatEmitters === "air"
+        ? q.heatEmitters
+        : "unknown",
   };
 }
 

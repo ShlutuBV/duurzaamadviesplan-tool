@@ -89,7 +89,7 @@ export function RegionalWizard({ region }: { region: RegionId }) {
       const response = await fetch("/api/report", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ region, questionnaire: q, followUpQuestions: questions, followUpAnswers }),
+        body: JSON.stringify({ region, product: "full", questionnaire: q, followUpQuestions: questions, followUpAnswers }),
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Rapport kon niet worden gemaakt");
@@ -124,7 +124,7 @@ export function RegionalWizard({ region }: { region: RegionId }) {
       <header className="bg-[var(--navy)] text-white">
         <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-5 py-5">
           <div>
-            <Link href="/" className="text-xs tracking-[0.16em] text-emerald-200">
+            <Link href={config.path} className="text-xs tracking-[0.16em] text-emerald-200">
               {config.domain}
             </Link>
             <h1 className="text-2xl font-semibold">{config.brand}</h1>

@@ -10,6 +10,14 @@ De rekenkern is deterministisch. AI schrijft alleen de toelichting. Zonder `XAI_
 
 Na de vragenlijst ziet de klant een gratis samenvatting. Het volledige 9-delige rapport komt vrij na betaling. Verkoper en facturerende partij is **Shlutu BV**.
 
+Elke regio heeft een keuzepagina, vergelijkingstabel, FAQ en korte checks:
+
+- `/vlaanderen/batterij`, `/zonnepanelen`, `/warmtepomp`, `/renovatie`, `/plan`
+- `/nederland/` dezelfde Nederlandse paden
+- `/wallonie/batterie`, `/panneaux`, `/pompe-a-chaleur`, `/renovation`, `/plan`
+
+Prijzen incl. btw: batterij/zon/warmtepomp € 49 (batterij gratis met ledencode), renovatiecheck € 79, volledig plan € 129 (€ 79 leden), + gesprek € 249, + huisbezoek € 349.
+
 ## Lokaal
 
 ```bash
@@ -57,7 +65,7 @@ Verplicht voor echte betalingen:
 Webhook-URL:
 
 - Productie: `https://<uw-domein>/api/stripe/webhook`
-- Per productiedomein hetzelfde pad, bijvoorbeeld `https://app.duurzaamadviesplan.be/api/stripe/webhook`
+- Per productiedomein hetzelfde pad, op de actuele host, bijvoorbeeld `https://duurzaamadviesplan.be/api/stripe/webhook` of een subdomein daarvan
 
 Stuur minstens deze events: `checkout.session.completed` en `checkout.session.async_payment_succeeded`.
 
@@ -73,11 +81,13 @@ De checkboxen vóór betaling (afstand van het herroepingsrecht voor het digital
 
 Koppel de drie productiedomeinen aan hetzelfde project:
 
-- `app.duurzaamadviesplan.nl` en andere subdomeinen van `duurzaamadviesplan.nl` openen `/nederland`
-- `app.duurzaamadviesplan.be` en andere subdomeinen van `duurzaamadviesplan.be` openen `/vlaanderen`
-- `app.planrenovationdurable.be` en andere subdomeinen van `planrenovationdurable.be` openen `/wallonie`
+De host-naar-regio mapping staat op één plek: `src/lib/host-region.ts` (`HOST_REGION_MAP`). Elk apex-domein, `www.` en elk subdomein (`app.`, `portal.`, `mijn.`, `mon.`, …) van:
 
-Directe links naar `/vlaanderen`, `/nederland`, `/wallonie` en `/rapport/...` blijven op elk domein werken. De rapportlink gebruikt de actuele origin van het domein waarop het rapport is gemaakt.
+- `duurzaamadviesplan.nl` opent `/nederland`
+- `duurzaamadviesplan.be` opent `/vlaanderen`
+- `planrenovationdurable.be` opent `/wallonie`
+
+Directe links naar `/vlaanderen`, `/nederland`, `/wallonie` en `/rapport/...` blijven op elk domein werken. Canonical URLs, rapportlinks en Stripe success/cancel-URL's gebruiken altijd de actuele host van het verzoek.
 
 Optionele environment variables:
 

@@ -26,17 +26,21 @@ interface PaymentsConfig {
 export function CheckoutPanel({
   reportId,
   region,
+  product = "full",
   onPaid,
 }: {
   reportId: string;
   region: RegionId;
+  product?: string;
   onPaid: () => void;
 }) {
   const locale: Locale = region === "wallonie" ? "fr" : "nl";
   const t = paymentCopy(locale);
   const legal = legalCopy(locale);
   const [config, setConfig] = useState<PaymentsConfig | null>(null);
-  const [packageId, setPackageId] = useState<PackageId>("digital");
+  const defaultPackage: PackageId =
+    product === "battery" || product === "solar" || product === "heatpump" || product === "renovation" ? product : "digital";
+  const [packageId, setPackageId] = useState<PackageId>(defaultPackage);
   const [memberCode, setMemberCode] = useState("");
   const [digitalWaiver, setDigitalWaiver] = useState(false);
   const [consultationEarlyStart, setConsultationEarlyStart] = useState(false);
@@ -57,7 +61,7 @@ export function CheckoutPanel({
   const displayAmount = useMemo(() => selected?.amountEur ?? 0, [selected]);
 
   async function submit() {
-    if (!digitalWaiver || (packageId !== "digital" && !consultationEarlyStart)) {
+    if (!digitalWaiver || ((packageId === "phone" || packageId === "home") && !consultationEarlyStart)) {
       setError(t.consentRequired);
       return;
     }
@@ -109,7 +113,13 @@ export function CheckoutPanel({
       )}
 
       <div className="mt-5 grid gap-3">
-        {config.packages.map((pack) => (
+        {config.packages
+          .filter((pack) =>
+            product === "full"
+              ? pack.id === "digital" || pack.id === "phone" || pack.id === "home"
+              : pack.id === product || pack.id === "digital" || pack.id === "phone" || pack.id === "home",
+          )
+          .map((pack) => (
           <button
             key={pack.id}
             type="button"
@@ -135,7 +145,7 @@ export function CheckoutPanel({
         ))}
       </div>
 
-      {packageId === "digital" && (
+      {(packageId === "digital" || packageId === "battery") && (
         <label className="mt-5 block text-sm">
           <span className="mb-1 block font-medium">{t.memberField}</span>
           <input
@@ -154,7 +164,7 @@ export function CheckoutPanel({
           <input className="mt-1" type="checkbox" checked={digitalWaiver} onChange={(e) => setDigitalWaiver(e.target.checked)} />
           <span>{legal.digitalWaiver}</span>
         </label>
-        {packageId !== "digital" && (
+        {(packageId === "phone" || packageId === "home") && (
           <>
             <p>{legal.consultationWithdrawal}</p>
             <label className="flex items-start gap-3">

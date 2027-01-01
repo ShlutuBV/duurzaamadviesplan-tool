@@ -1,6 +1,6 @@
 import type { Locale, RegionId } from "../types";
 
-export type PackageId = "digital" | "phone" | "home";
+export type PackageId = "battery" | "solar" | "heatpump" | "renovation" | "digital" | "phone" | "home";
 
 export interface PackageDefinition {
   id: PackageId;
@@ -20,11 +20,13 @@ export interface SellerIdentity {
   vatNumber: string;
 }
 
-function envNumber(name: string, fallback: number): number {
+function envNumber(name: string, fallback: number, allowZero = false): number {
   const raw = process.env[name]?.trim();
   if (!raw) return fallback;
   const value = Number(raw.replace(",", "."));
-  return Number.isFinite(value) && value > 0 ? value : fallback;
+  if (!Number.isFinite(value)) return fallback;
+  if (allowZero ? value < 0 : value <= 0) return fallback;
+  return value;
 }
 
 function envText(name: string): string {
@@ -34,6 +36,34 @@ function envText(name: string): string {
 /** Alle pakketprijzen (incl. btw, EUR) staan hier. Overschrijf via env, nergens anders. */
 export function paymentPackages(): Record<PackageId, PackageDefinition> {
   return {
+    battery: {
+      id: "battery",
+      amountEur: envNumber("PRICE_BATTERY_EUR", 49),
+      memberAmountEur: envNumber("PRICE_BATTERY_MEMBER_EUR", 0, true),
+      includesConsultation: false,
+      consultationKind: null,
+    },
+    solar: {
+      id: "solar",
+      amountEur: envNumber("PRICE_SOLAR_EUR", 49),
+      memberAmountEur: null,
+      includesConsultation: false,
+      consultationKind: null,
+    },
+    heatpump: {
+      id: "heatpump",
+      amountEur: envNumber("PRICE_HEATPUMP_EUR", 49),
+      memberAmountEur: null,
+      includesConsultation: false,
+      consultationKind: null,
+    },
+    renovation: {
+      id: "renovation",
+      amountEur: envNumber("PRICE_RENOVATION_EUR", 79),
+      memberAmountEur: null,
+      includesConsultation: false,
+      consultationKind: null,
+    },
     digital: {
       id: "digital",
       amountEur: envNumber("PRICE_DIGITAL_EUR", 129),
@@ -58,10 +88,14 @@ export function paymentPackages(): Record<PackageId, PackageDefinition> {
   };
 }
 
-export const PACKAGE_IDS: PackageId[] = ["digital", "phone", "home"];
+export const PACKAGE_IDS: PackageId[] = ["battery", "solar", "heatpump", "renovation", "digital", "phone", "home"];
 
 export function isPackageId(value: unknown): value is PackageId {
-  return value === "digital" || value === "phone" || value === "home";
+  return PACKAGE_IDS.includes(value as PackageId);
+}
+
+export function isCheckPackage(value: PackageId): boolean {
+  return value === "battery" || value === "solar" || value === "heatpump" || value === "renovation";
 }
 
 export function memberDiscountCode(): string {
@@ -108,10 +142,12 @@ export function eurosToCents(amountEur: number): number {
 
 export function priceForPackage(packageId: PackageId, memberApplied: boolean): number {
   const pack = paymentPackages()[packageId];
-  if (packageId === "digital" && memberApplied && pack.memberAmountEur !== null) {
-    return pack.memberAmountEur;
-  }
+  if (memberApplied && pack.memberAmountEur !== null) return pack.memberAmountEur;
   return pack.amountEur;
+}
+
+export function memberCodeAllowed(packageId: PackageId): boolean {
+  return paymentPackages()[packageId].memberAmountEur !== null;
 }
 
 export function normalizeMemberCode(value: unknown): string {
@@ -125,6 +161,10 @@ export function memberCodeAccepted(code: string): boolean {
 
 export function stripePriceId(packageId: PackageId): string {
   const names: Record<PackageId, string> = {
+    battery: "STRIPE_PRICE_BATTERY",
+    solar: "STRIPE_PRICE_SOLAR",
+    heatpump: "STRIPE_PRICE_HEATPUMP",
+    renovation: "STRIPE_PRICE_RENOVATION",
     digital: "STRIPE_PRICE_DIGITAL",
     phone: "STRIPE_PRICE_PHONE",
     home: "STRIPE_PRICE_HOME",
